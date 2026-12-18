@@ -24,6 +24,7 @@ torch.set_grad_enabled(False)
 deletekeys = dict.fromkeys(string.ascii_lowercase)
 deletekeys["."] = None
 deletekeys["*"] = None
+deletekeys[":"] = None   # chain separator: not in the ESM alphabet
 translation = str.maketrans(deletekeys)
 
 def remove_insertions(sequence: str) -> str:
@@ -168,7 +169,8 @@ def prepare_inference(gpu, args):
             msa_batch_labels, msa_batch_strs, msa_batch_tokens = msa_batch_converter(msa)
 
         except Exception:
-            log_failure(resdir, "wrong_alignments", rank, fn)
+            log_failure(resdir, "wrong_alignments", rank, fn,
+                        traceback.format_exc())
             continue
 
         if (msa_batch_tokens.size()[2] <= 1024):

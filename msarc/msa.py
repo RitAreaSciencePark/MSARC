@@ -156,11 +156,22 @@ def split_for_transformer(cfg: Config, max_tokens: Optional[int] = None) -> Path
 
     Every chunk starts with the query, so the chunks can be embedded
     independently and stitched back together afterwards.
+
+    In paired mode the chain separator is removed and the chains are
+    concatenated, as the one-hot encoder also does: the MSA Transformer
+    alphabet has no ':' token, and esm's Alphabet.encode indexes its
+    vocabulary directly, so a separator left in place raises a KeyError for
+    every sequence.
     """
     max_tokens = max_tokens or cfg.representation.msa_transformer.max_tokens_per_chunk
     records = seqio.read_fasta(cfg.full_msa)
     if not records:
         raise ValueError(f'no sequences in {cfg.full_msa}')
+
+    sep = cfg.input.chain_separator
+    if any(sep in r.seq for r in records):
+        records = [seqio.Record(r.description, r.seq.replace(sep, '')) for r in records]
+        log.info('removed the %r chain separator before embedding', sep)
 
     out_dir = cfg.seq_dir / 'msa_split'
     if out_dir.exists():

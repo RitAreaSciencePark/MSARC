@@ -118,7 +118,12 @@ def collect_chunks(reps_root: Path) -> Tuple[np.ndarray, np.ndarray]:
     rep_dir, id_dir = reps_root / 'reps', reps_root / 'ids'
     names = sorted((p.name for p in rep_dir.glob('*.npy')), key=_natural_key)
     if not names:
-        raise FileNotFoundError(f'no embeddings in {rep_dir}')
+        logs = sorted(p.name for p in reps_root.glob('wrong_alignments*')) + \
+               sorted(p.name for p in reps_root.glob('problems_inference*')) + \
+               sorted(p.name for p in reps_root.glob('too_longMSAS*'))
+        hint = (f' Every chunk failed; see {", ".join(logs)} in {reps_root} for '
+                f'the reason.') if logs else ''
+        raise FileNotFoundError(f'no embeddings in {rep_dir}.{hint}')
 
     blocks: List[np.ndarray] = []
     ids: List[str] = []

@@ -317,3 +317,67 @@ def test_rank1_requires_exactly_one_match(tmp_path):
     (directory / 'cluster_1_relaxed_rank_001_model_4.pdb').write_text('ATOM\n')
     with pytest.raises(RuntimeError, match='several'):
         fold.rank1_pdb(directory)
+
+
+# ------------------------------------------------------- transformer chunking
+
+def test_split_removes_the_chain_separator(tmp_path):
+    """The ESM alphabet has no ':' token and Alphabet.encode indexes its
+    vocabulary directly, so a separator left in a chunk raises KeyError for
+    every sequence and nothing gets embedded."""
+    from msarc import msa as msa_mod
+
+    cfg = make_config(tmp_path, **{'input.sequence': 'ACDE:FGHI',
+                                   'input.paired': True})
+    records = [Record('query', 'ACDE:FGHI')]
+    records += [Record(f's{i}', 'ACDW:FGHW') for i in range(5)]
+    seqio.write_fasta(cfg.full_msa, records)
+
+    out_dir = msa_mod.split_for_transformer(cfg)
+    chunks = sorted(out_dir.glob('msa_*.fasta'))
+    assert chunks
+
+    for chunk in chunks:
+        written = seqio.read_fasta(chunk)
+        assert all(':' not in r.seq for r in written), 'separator reached the model'
+        assert len({len(r.seq) for r in written}) == 1, 'chunk is not aligned'
+        assert written[0].id == 'query', 'chunk does not start with the query'
+        assert written[0].seq == 'ACDEFGHI'
+
+
+def test_split_chunks_keep_single_chain_sequences_intact(tmp_path):
+    from msarc import msa as msa_mod
+
+    cfg = make_config(tmp_path)
+    records, _ = synthetic_msa(n_per_group=5, n_groups=2, length=12)
+    seqio.write_fasta(cfg.full_msa, records)
+
+    out_dir = msa_mod.split_for_transformer(cfg)
+    written = {r.id: r.seq for c in out_dir.glob('msa_*.fasta')
+               for r in seqio.read_fasta(c)}
+    for record in records:
+        assert written[record.id] == record.seq
+
+
+def test_every_sequence_appears_in_exactly_one_chunk(tmp_path):
+    """The query is repeated in each chunk on purpose; collect_chunks drops the
+    repeats. Everything else must appear exactly once, or the stitched matrix
+    will not line up with the full MSA."""
+    from collections import Counter
+
+    from msarc import msa as msa_mod
+
+    cfg = make_config(tmp_path, **{'representation.msa_transformer.max_tokens_per_chunk': 400})
+    records, _ = synthetic_msa(n_per_group=30, n_groups=3, length=20)
+    seqio.write_fasta(cfg.full_msa, records)
+
+    out_dir = msa_mod.split_for_transformer(cfg)
+    chunks = sorted(out_dir.glob('msa_*.fasta'))
+    assert len(chunks) > 1, 'this test needs more than one chunk'
+
+    counts = Counter(r.id for c in chunks for r in seqio.read_fasta(c))
+    query_id = records[0].id
+    assert counts[query_id] == len(chunks)
+    del counts[query_id]
+    assert set(counts.values()) == {1}
+    assert len(counts) == len(records) - 1
