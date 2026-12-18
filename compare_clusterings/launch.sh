@@ -10,6 +10,8 @@
 #SBATCH --mem-per-cpu=2g
 #SBATCH --time=50:00:00
 
+set -uo pipefail
+
 date
 
 source ../../basic/bin/activate

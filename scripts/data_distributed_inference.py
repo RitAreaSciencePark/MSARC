@@ -12,6 +12,8 @@ import string
 import random
 import time
 import argparse
+import sys
+import traceback
 import math
 import csv
 
@@ -97,6 +99,22 @@ def compute_loss(soft,logit,toks):
             s+=probs[0,i,j,toks[0,i,j]]
     return s/(probs.shape[1]*probs.shape[2])
 
+def log_failure(resdir, kind, rank, msa_name, detail=None):
+    """Append a failed MSA to the per-rank log, and report it on stderr.
+
+    Appends rather than overwrites: the previous version opened these files with
+    "w" inside the loop, so only the last failure of each kind survived.
+    """
+    message = f"{kind}: {msa_name}"
+    if detail:
+        message += "\n" + detail
+    print(message, file=sys.stderr)
+    with open(os.path.join(resdir, kind + str(rank)), "a") as fh:
+        fh.write(msa_name + "\n")
+        if detail:
+            fh.write(detail + "\n")
+
+
 def prepare_inference(gpu, args):
 
     resdir = args.resdir
@@ -147,34 +165,31 @@ def prepare_inference(gpu, args):
         fn = filename[filename.find('msa'):]
                 
         try:
-            msa_batch_labels, msa_batch_strs, msa_batch_tokens = msa_batch_converter(msa)  
-        
-        except: 
-            falign = open(os.path.join(resdir,"wrong_alignments"+str(rank)), "w")
-            falign.write(fn+"\n")
+            msa_batch_labels, msa_batch_strs, msa_batch_tokens = msa_batch_converter(msa)
+
+        except Exception:
+            log_failure(resdir, "wrong_alignments", rank, fn)
             continue
-        
-        if (msa_batch_tokens.size()[2] <=1024):
+
+        if (msa_batch_tokens.size()[2] <= 1024):
             try:
                 name = fn.rsplit("/", 1)[-1]
                 print(name)
-                
+
                 msa = msa_transformer.forward(msa_batch_tokens, repr_layers=[12], return_contacts=True)
                 msa_rep = msa['representations'][12].cpu()
-               
+
                 msa_rep_name = os.path.join(resdir,"reps/"+name+".npy")
-                msa_rep_np = msa_rep.numpy() 
+                msa_rep_np = msa_rep.numpy()
                 np.save(msa_rep_name,  msa_rep_np)
-                
+
                 idxs_name = os.path.join(resdir,"ids/"+name+".npy")
                 np.save(idxs_name, idxs)
-            except:
-                  fprob = open(os.path.join(resdir,"problems_inference"+str(rank)), "w")
-                  fprob.write(fn+"\n")
-                  print(traceback.format_exc())
+            except Exception:
+                log_failure(resdir, "problems_inference", rank, fn,
+                            traceback.format_exc())
         else:
-            flong = open(os.path.join(resdir,"too_longMSAS"+str(rank)), "w")
-            flong.write(fn+"\n") 
+            log_failure(resdir, "too_longMSAS", rank, fn)
 
 
 

@@ -1,5 +1,7 @@
 #!/bin/bash
 
+set -euo pipefail
+
 
 name_in=$(echo "$1")
 name="${name_in%/}"
