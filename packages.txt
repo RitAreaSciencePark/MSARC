@@ -5,6 +5,8 @@ matplotlib
 mdtraj
 numpy
 pandas
-scikit-learn
+pytest
+pyyaml
+scikit-learn>=1.3
 scipy
 torch

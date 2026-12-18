@@ -1,0 +1,19 @@
+# DBSCAN instead of the Ward min-size search. eps: auto scans eps_range and
+# keeps the value giving the most clusters; the useful range depends on the
+# representation and on distance.reduce, so check the chosen eps in the log.
+#
+#   python -m msarc run -c configs/dbscan.yaml --from cluster
+
+run:
+  name: KaiB
+
+input:
+  sequence: RKTYVLKLYVAGNTPNSVRALKTLNNILEKEFKGVYALKVIDVLKNPQLAEEDKILATPTLAKVLPPPVRRIIGDLSNREKVLIGLDLLYE
+
+clustering:
+  method: dbscan
+  dbscan:
+    min_cluster_size: 20
+    eps: auto
+    eps_range: [100, 300, 5]
+  plot_dendrogram: false

@@ -1,0 +1,92 @@
+# MSARC run configuration.
+#
+#   python -m msarc validate -c configs/default.yaml   # check it
+#   python -m msarc run      -c configs/default.yaml   # run it
+#
+# Every key below is optional except run.name and the input sequence: what is
+# shown here is the default. The resolved configuration is written to
+# <output_root>/<name>/config.resolved.yaml at the start of every run.
+
+run:
+  name: KaiB                  # names the output directory
+  output_root: output_files
+  seed: 42
+  overwrite: false
+
+input:
+  # give either a sequence inline, or a path to a FASTA whose first record is
+  # the query
+  sequence: RKTYVLKLYVAGNTPNSVRALKTLNNILEKEFKGVYALKVIDVLKNPQLAEEDKILATPTLAKVLPPPVRRIIGDLSNREKVLIGLDLLYE
+  fasta: null
+  paired: false               # true for a complex: chains split by ':' in the
+                              # sequence, folded with --pair-mode paired
+  chain_separator: ':'
+
+msa:
+  source: colabfold           # colabfold | precomputed
+  mode: mmseqs2_uniref_env
+  precomputed_a3m: null       # used when source is 'precomputed'
+  filters:
+    max_gap_fraction: 0.20    # drop sequences gapped in more than this fraction
+    min_identity: null        # percent identity to the query, null = no filter
+    max_identity: null
+    min_coverage: null
+    max_depth: null           # cap the MSA at this many sequences (random)
+
+representation:
+  type: msa_transformer       # msa_transformer | onehot
+  msa_transformer:
+    model: esm_msa1b_t12_100M_UR50S
+    layer: 12
+    max_tokens_per_chunk: 16000
+    max_length: 1023
+    gpus: 1
+  onehot:
+    alphabet: ACDEFGHIKLMNPQRSTVWY-
+    unknown_as: gap           # gap | zeros
+
+distance:
+  metric: euclidean           # euclidean | cosine | hamming
+  reduce: none                # none | mean_pool | pca
+  # 'none' flattens the representation, as the original pipeline did: that is
+  # N x (L * 768) floats for MSA Transformer embeddings and is what limits how
+  # deep an MSA fits in memory. 'mean_pool' averages over alignment columns
+  # (N x 768); 'pca' projects the flattened representation.
+  pca_components: 50
+  standardize: false          # per-feature; off reproduces the original runs
+
+clustering:
+  method: ward_minsize        # ward_minsize | dbscan | hdbscan | kmeans
+  ward_minsize:
+    min_cluster_size: 20      # no cluster smaller than this
+    max_clusters: null        # null = start from N / 10
+  dbscan:
+    min_cluster_size: 20
+    eps: auto                 # a number, or 'auto' to scan eps_range
+    eps_range: [100, 300, 5]  # [start, stop, step] - scale depends on the
+                              # representation and on distance.reduce
+  hdbscan:
+    min_cluster_size: 20
+    min_samples: null
+  kmeans:
+    n_clusters: 10
+  dedup_query: true           # never repeat the query inside a cluster
+  plot_dendrogram: true       # ward_minsize only
+
+folding:
+  enabled: true
+  num_models: 5
+  num_recycle: 3
+  num_relax: 1                # at least 1: the analysis reads the relaxed rank 1 model
+  amber: true
+  use_gpu_relax: true
+  max_clusters_to_fold: null  # cost guard
+  colabfold_binary: colabfold_batch
+  extra_args: []              # passed through to colabfold_batch
+
+analysis:
+  enabled: true
+  rmsd_selection: name N and protein     # mdtraj selection used for the RMSD
+  selection:
+    min_rmsd: 0.0             # nm; a cluster must differ from the full-MSA model
+    min_plddt: 0.0            # and be at least this confident, to be reported

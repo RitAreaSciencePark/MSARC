@@ -1,0 +1,28 @@
+# A complex: the query holds two chains separated by ':'. ColabFold is run with
+# --pair-mode paired, the chain separator is dropped before encoding, and each
+# cluster is written as a paired multimer a3m.
+#
+#   python -m msarc run -c configs/paired.yaml
+
+run:
+  name: my_complex
+
+input:
+  sequence: EVQLVESGGGLVQPGG:DIQMTQSPSSLSASVG
+  paired: true
+  chain_separator: ':'
+
+msa:
+  filters:
+    max_gap_fraction: 0.30
+
+representation:
+  type: onehot
+
+clustering:
+  method: ward_minsize
+  ward_minsize:
+    min_cluster_size: 50
+
+folding:
+  num_relax: 1

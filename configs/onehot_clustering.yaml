@@ -1,0 +1,24 @@
+# Cluster the sequences directly, by one-hot encoding the alignment, instead of
+# clustering MSA Transformer representations. No GPU is needed for the
+# clustering itself, only for the AlphaFold2 predictions.
+#
+#   python -m msarc run -c configs/onehot_clustering.yaml
+
+run:
+  name: KaiB_onehot
+
+input:
+  sequence: RKTYVLKLYVAGNTPNSVRALKTLNNILEKEFKGVYALKVIDVLKNPQLAEEDKILATPTLAKVLPPPVRRIIGDLSNREKVLIGLDLLYE
+
+representation:
+  type: onehot
+
+distance:
+  metric: euclidean
+  reduce: none          # 'pca' is a good idea for a deep MSA; 'mean_pool' is
+                        # rejected here, it would average the encoding away
+
+clustering:
+  method: ward_minsize
+  ward_minsize:
+    min_cluster_size: 50
